@@ -239,6 +239,42 @@ fn page<T>(items: Vec<T>) -> ApiPage<T> {
     }
 }
 
+/// A stopped, offline application for tests to draw or measure. The caller
+/// still fills it with [`populate`], and shuts its backend down when done.
+pub fn test_app(waker: &crate::backend::Waker) -> App {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    // One directory per application, so tests running side by side in the
+    // same process never share a settings file.
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "fastpotify-test-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    App::new(
+        waker,
+        crate::paths::AppDirs {
+            config: root.join("config"),
+            state: root.join("state"),
+            cache: root.join("cache"),
+        },
+        crate::settings::Settings::default(),
+        crate::app::AppOptions {
+            media_controls: false,
+            tray: false,
+        },
+    )
+}
+
+/// Shuts a [`test_app`] down and removes the directory it was handed.
+pub fn discard(mut app: App) {
+    app.backend.shutdown();
+    if let Some(root) = app.dirs.config.parent() {
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
 pub fn populate(app: &mut App) {
     app.backend.set_offline(true);
     app.offline = true;
@@ -405,6 +441,20 @@ pub fn populate(app: &mut App) {
                 .collect(),
         ),
     );
+
+    // What this listener reaches for: a pinned playlist, and a spread of
+    // contexts across the kinds Home's "Jump back in" knows how to resolve.
+    app.settings.pinned_contexts = vec!["spotify:playlist:pl2".into()];
+    app.recent_contexts = vec![
+        "spotify:playlist:pl3".into(),
+        "spotify:album:alb1".into(),
+        "spotify:artist:art2".into(),
+        "spotify:show:sh1".into(),
+        // Pinned, so Home leaves it out of the shelf.
+        "spotify:playlist:pl2".into(),
+        // Nothing the app has fetched, so it is skipped.
+        "spotify:playlist:gone".into(),
+    ];
 
     // Home.
     app.home.requested = true;
@@ -658,9 +708,6 @@ pub fn apply_flags(app: &mut App, page: Option<&str>, show: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::AppOptions;
-    use crate::paths::AppDirs;
-    use crate::settings::Settings;
 
     fn frame(ctx: &egui::Context, app: &mut App) {
         let input = egui::RawInput {
@@ -679,25 +726,10 @@ mod tests {
     /// Every page, panel, and dialog lays out without panicking.
     #[test]
     fn every_surface_renders_headless() {
-        let root =
-            std::env::temp_dir().join(format!("fastpotify-render-test-{}", std::process::id()));
-        let dirs = AppDirs {
-            config: root.join("config"),
-            state: root.join("state"),
-            cache: root.join("cache"),
-        };
         let ctx = egui::Context::default();
         let waker = crate::backend::Waker::default();
         waker.attach(&ctx);
-        let mut app = App::new(
-            &waker,
-            dirs,
-            Settings::default(),
-            AppOptions {
-                media_controls: false,
-                tray: false,
-            },
-        );
+        let mut app = test_app(&waker);
         app.attach(&ctx);
         populate(&mut app);
 
@@ -757,7 +789,6 @@ mod tests {
             frame(&ctx, &mut app);
         }
         assert!(!app.palette.dark);
-        app.backend.shutdown();
-        let _ = std::fs::remove_dir_all(root);
+        discard(app);
     }
 }

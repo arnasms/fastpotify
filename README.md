@@ -33,8 +33,10 @@ as one ordinary desktop application rather than a shell plugin.
   full pages.
 - **Search** across songs, artists, albums, playlists, podcasts, and episodes,
   with a top result and per-type views.
-- **Home** with Made for you, Recently played, your top artists and songs, and
-  recommendations.
+- **Home** built around what you reach for: pinned playlists first, then
+  **Jump back in** with the playlists, albums, artists, and podcasts you were
+  last inside, then your top artists, Made for you, Recently played, your top
+  songs, and recommendations.
 - **Artist pages** with popular songs, a filterable discography, and related
   artists. **Album**, **playlist**, and **podcast** pages with everything
   playable from any row.

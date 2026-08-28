@@ -17,7 +17,14 @@ artist to open the artist, the heart to save it.
 
 ## Home
 
-Home previews your most-played songs. Select **Your top songs** or **Show
+Home opens with the shortcuts you use: Liked Songs, then the playlists you
+pinned, then the ones you played most recently.
+
+**Jump back in** follows, with the playlists, albums, artists, and podcasts
+you were last inside — anything pinned is left out, since it is already at
+the top of the page. Then your top artists, and Spotify's own shelves.
+
+Home also previews your most-played songs. Select **Your top songs** or **Show
 more top songs** to open the complete ranked list.
 
 Track tables sort by their column headings: click **Title**, **Album**,

@@ -1,8 +1,10 @@
 //! The Home page.
 
+use std::collections::{HashMap, HashSet};
+
 use egui::{CornerRadius, Rect, Sense, Vec2, pos2, vec2};
 
-use crate::api::models::{PlayableItem, Playlist, pick_image};
+use crate::api::models::{PlayableItem, Playlist, join_names, pick_image};
 use crate::app::App;
 use crate::model::{Action, DISCOVER_TERMS, Loadable, Page, RowContext};
 use crate::theme::{self, Icon};
@@ -17,9 +19,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     quick_access(app, ui);
     ui.add_space(16.0);
 
+    // What this listener reaches for comes first: the shortcuts, then the
+    // things they were last inside, then the artists they play most. Spotify's
+    // own editorial shelves keep the rest of the page.
+    jump_back_in(app, ui);
+    top_artists(app, ui);
     made_for_you(app, ui);
     recently_played(app, ui);
-    top_artists(app, ui);
     top_tracks(app, ui);
     recommendations(app, ui);
 }
@@ -45,7 +51,22 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
         liked: true,
     }];
     if let Some(playlists) = app.library.playlists.get() {
-        for playlist in playlists.iter().take(7) {
+        // Pinned playlists first, in the order they were pinned, then
+        // whatever was played most recently; the library's own order only
+        // decides between playlists nothing else separates.
+        let pinned = |uri: &String| {
+            app.settings
+                .pinned_contexts
+                .iter()
+                .position(|held| held == uri)
+        };
+        let played = |uri: &String| app.recent_contexts.iter().position(|held| held == uri);
+        let mut ordered: Vec<(usize, &Playlist)> = playlists.iter().enumerate().collect();
+        ordered.sort_by_key(|(index, playlist)| match pinned(&playlist.uri) {
+            Some(rank) => (0, rank, *index),
+            None => (1, played(&playlist.uri).unwrap_or(usize::MAX), *index),
+        });
+        for (_, playlist) in ordered.into_iter().take(7) {
             tiles.push(Tile {
                 image: pick_image(&playlist.images, 64).map(str::to_string),
                 name: playlist.name.clone(),
@@ -146,6 +167,169 @@ fn quick_access(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     }
+}
+
+/// One thing worth returning to: enough to draw a card and open the page.
+#[derive(Clone)]
+struct Recent {
+    image: Option<String>,
+    name: String,
+    subtitle: String,
+    uri: String,
+    page: Page,
+    round: bool,
+}
+
+/// The `wanted` context URIs the app already knows enough about to draw,
+/// without asking Spotify for anything it has not fetched anyway. Home is
+/// laid out every frame, so only the handful actually asked for is built;
+/// the rest of the library is walked but never cloned.
+fn known_contexts(app: &App, wanted: &HashSet<&str>) -> HashMap<String, Recent> {
+    let mut known = HashMap::new();
+    if let Some(playlists) = app.library.playlists.get() {
+        for playlist in playlists {
+            if !wanted.contains(playlist.uri.as_str()) {
+                continue;
+            }
+            known.insert(
+                playlist.uri.clone(),
+                Recent {
+                    image: pick_image(&playlist.images, 300).map(str::to_string),
+                    name: playlist.name.clone(),
+                    subtitle: format!("Playlist • {}", playlist.owner_name()),
+                    uri: playlist.uri.clone(),
+                    page: Page::Playlist(playlist.id.clone()),
+                    round: false,
+                },
+            );
+        }
+    }
+    for saved in &app.library.albums.items {
+        let album = &saved.album;
+        if !wanted.contains(album.uri.as_str()) {
+            continue;
+        }
+        known.insert(
+            album.uri.clone(),
+            Recent {
+                image: pick_image(&album.images, 300).map(str::to_string),
+                name: album.name.clone(),
+                subtitle: format!(
+                    "Album • {}",
+                    join_names(album.artists.iter().map(|artist| artist.name.as_str()))
+                ),
+                uri: album.uri.clone(),
+                page: Page::Album(album.id.clone()),
+                round: false,
+            },
+        );
+    }
+    for artist in &app.library.artists.items {
+        if !wanted.contains(artist.uri.as_str()) {
+            continue;
+        }
+        known.insert(
+            artist.uri.clone(),
+            Recent {
+                image: pick_image(&artist.images, 300).map(str::to_string),
+                name: artist.name.clone(),
+                subtitle: "Artist".to_string(),
+                uri: artist.uri.clone(),
+                page: Page::Artist(artist.id.clone()),
+                round: true,
+            },
+        );
+    }
+    for saved in &app.library.shows.items {
+        let show = &saved.show;
+        if !wanted.contains(show.uri.as_str()) {
+            continue;
+        }
+        known.insert(
+            show.uri.clone(),
+            Recent {
+                image: pick_image(&show.images, 300).map(str::to_string),
+                name: show.name.clone(),
+                subtitle: format!("Podcast • {}", show.publisher),
+                uri: show.uri.clone(),
+                page: Page::Show(show.id.clone()),
+                round: false,
+            },
+        );
+    }
+    // An album played from a track rather than saved to the library is not in
+    // any of those lists, but its cover came down with the play history.
+    if let Some(history) = app.home.recently_played.get() {
+        for entry in history {
+            let Some(album) = &entry.track.album else {
+                continue;
+            };
+            if album.id.is_empty() || !wanted.contains(album.uri.as_str()) {
+                continue;
+            }
+            known.entry(album.uri.clone()).or_insert_with(|| Recent {
+                image: pick_image(&album.images, 300).map(str::to_string),
+                name: album.name.clone(),
+                subtitle: format!("Album • {}", entry.track.artist_names()),
+                uri: album.uri.clone(),
+                page: Page::Album(album.id.clone()),
+                round: false,
+            });
+        }
+    }
+    known
+}
+
+/// The contexts most recently played, newest first. Pinned playlists are left
+/// out: they are already the first thing on the page, and every row of the
+/// sidebar. Anything the app cannot resolve is skipped rather than guessed at.
+fn recent_entries(app: &App, limit: usize) -> Vec<Recent> {
+    let asked: Vec<&String> = app
+        .recent_contexts
+        .iter()
+        .filter(|uri| !app.settings.pinned_contexts.contains(uri))
+        .collect();
+    if asked.is_empty() {
+        return Vec::new();
+    }
+    let wanted: HashSet<&str> = asked.iter().map(|uri| uri.as_str()).collect();
+    let known = known_contexts(app, &wanted);
+    asked
+        .into_iter()
+        .filter_map(|uri| known.get(uri).cloned())
+        .take(limit)
+        .collect()
+}
+
+fn jump_back_in(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let recents = recent_entries(app, 12);
+    if recents.is_empty() {
+        return;
+    }
+    widgets::shelf(ui, &palette, "jump-back-in", "Jump back in", |ui| {
+        for entry in &recents {
+            let card = widgets::card(
+                ui,
+                app,
+                entry.image.as_deref(),
+                &entry.name,
+                &entry.subtitle,
+                entry.round,
+                true,
+            );
+            if card.play {
+                app.actions.push(Action::PlayContext {
+                    uri: entry.uri.clone(),
+                    offset_uri: None,
+                    offset_index: None,
+                });
+            }
+            if card.clicked {
+                app.actions.push(Action::Open(entry.page.clone()));
+            }
+        }
+    });
 }
 
 fn made_for_you(app: &mut App, ui: &mut egui::Ui) {
@@ -387,4 +571,64 @@ fn top_tracks(app: &mut App, ui: &mut egui::Ui) {
 fn recommendations(app: &mut App, ui: &mut egui::Ui) {
     let tracks = app.home.recommendations.clone();
     track_list(app, ui, "Recommended for you", tracks, 20, None, None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shelf is built out of what the app already knows: it keeps the
+    /// order things were played in, skips whatever it cannot resolve, and
+    /// leaves out playlists that are pinned to the top of the page anyway.
+    #[test]
+    fn jump_back_in_resolves_what_it_can() {
+        let waker = crate::backend::Waker::default();
+        let mut app = crate::demo::test_app(&waker);
+        crate::demo::populate(&mut app);
+
+        let entries = recent_entries(&app, 12);
+        let uris: Vec<&str> = entries.iter().map(|entry| entry.uri.as_str()).collect();
+        assert_eq!(
+            uris,
+            [
+                "spotify:playlist:pl3",
+                "spotify:album:alb1",
+                "spotify:artist:art2",
+                "spotify:show:sh1",
+            ]
+        );
+
+        // Every kind resolves to the page it should open, and an artist is
+        // the only one drawn as a circle.
+        assert_eq!(entries[0].page, Page::Playlist("pl3".into()));
+        assert_eq!(entries[1].page, Page::Album("alb1".into()));
+        assert_eq!(entries[2].page, Page::Artist("art2".into()));
+        assert_eq!(entries[3].page, Page::Show("sh1".into()));
+        assert!(entries[2].round);
+        assert!(!entries[0].round);
+        assert!(entries.iter().all(|entry| !entry.name.is_empty()));
+
+        crate::demo::discard(app);
+    }
+
+    #[test]
+    fn jump_back_in_is_empty_with_nothing_played() {
+        let waker = crate::backend::Waker::default();
+        let mut app = crate::demo::test_app(&waker);
+        crate::demo::populate(&mut app);
+        app.recent_contexts.clear();
+        assert!(recent_entries(&app, 12).is_empty());
+        crate::demo::discard(app);
+    }
+
+    /// The limit is applied after the pinned and unresolvable ones are gone,
+    /// so a short shelf is never padded with holes.
+    #[test]
+    fn jump_back_in_honours_the_limit() {
+        let waker = crate::backend::Waker::default();
+        let mut app = crate::demo::test_app(&waker);
+        crate::demo::populate(&mut app);
+        assert_eq!(recent_entries(&app, 2).len(), 2);
+        crate::demo::discard(app);
+    }
 }
