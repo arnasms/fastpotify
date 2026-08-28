@@ -74,7 +74,14 @@ impl Default for Settings {
             audio_device: None,
             audio_cache: true,
             audio_cache_mb: 1024,
-            theme: ThemeChoice::Dark,
+            // macOS carries one appearance for every application; following
+            // it is what a native app does. Elsewhere the dark chrome is the
+            // one people come here for.
+            theme: if cfg!(target_os = "macos") {
+                ThemeChoice::System
+            } else {
+                ThemeChoice::Dark
+            },
             accent_from_art: true,
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_width: 250.0,

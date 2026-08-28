@@ -43,7 +43,9 @@ as one ordinary desktop application rather than a shell plugin.
 - **Queue** as a side panel or a page; add anything to it from a row menu.
 - **Album-art colour.** Pages and the player bar take a tint from the cover
   of what you are looking at or listening to. Turn it off in Settings.
-- **Light and dark**, or follow the system.
+- **Light and dark**, or follow the system. On macOS that is the default, and
+  the interface is tinted with the accent colour chosen in System Settings —
+  change it there and the running app picks it up, no restart.
 - **Keyboard-first.** Every common action has a shortcut (`Ctrl+/` lists
   them).
 - **Keeps playing when you close the window.** The window closes for real,

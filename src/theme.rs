@@ -5,6 +5,11 @@
 //! vocabulary replaces Unicode lookalikes. Everything colour-related goes
 //! through a [`Palette`] so light and dark stay coherent and album-art tints
 //! can be blended in without hunting for hard-coded colours.
+//!
+//! The greys are Apple's own neutral system scale rather than a tinted one,
+//! so the window sits among native applications instead of beside them, and
+//! [`Palette::with_accent`] lets the accent come from outside the app --- on
+//! macOS, from the colour chosen in System Settings.
 
 use egui::{Color32, CornerRadius, Response, Sense, Stroke, Vec2};
 
@@ -33,21 +38,21 @@ impl Palette {
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x0f, 0x11, 0x14),
-            panel: Color32::from_rgb(0x15, 0x18, 0x1c),
-            surface: Color32::from_rgb(0x1d, 0x21, 0x27),
-            surface_hover: Color32::from_rgb(0x26, 0x2b, 0x33),
-            surface_active: Color32::from_rgb(0x2f, 0x35, 0x3f),
-            outline: Color32::from_rgb(0x2a, 0x30, 0x38),
-            text: Color32::from_rgb(0xf2, 0xf4, 0xf6),
-            secondary: Color32::from_rgb(0xa9, 0xb1, 0xbc),
-            dim: Color32::from_rgb(0x6e, 0x77, 0x84),
+            window: Color32::from_rgb(0x1c, 0x1c, 0x1e),
+            panel: Color32::from_rgb(0x23, 0x23, 0x26),
+            surface: Color32::from_rgb(0x2c, 0x2c, 0x2e),
+            surface_hover: Color32::from_rgb(0x3a, 0x3a, 0x3c),
+            surface_active: Color32::from_rgb(0x48, 0x48, 0x4a),
+            outline: Color32::from_rgb(0x38, 0x38, 0x3a),
+            text: Color32::from_rgb(0xf5, 0xf5, 0xf7),
+            secondary: Color32::from_rgb(0xae, 0xae, 0xb2),
+            dim: Color32::from_rgb(0x6c, 0x6c, 0x70),
             accent: Color32::from_rgb(0x1e, 0xd7, 0x60),
             accent_hover: Color32::from_rgb(0x3c, 0xe8, 0x7a),
             on_accent: Color32::from_rgb(0x0a, 0x14, 0x0e),
-            danger: Color32::from_rgb(0xf5, 0x71, 0x7f),
-            warning: Color32::from_rgb(0xf2, 0xb8, 0x5c),
-            overlay: Color32::from_rgb(0x22, 0x27, 0x2e),
+            danger: Color32::from_rgb(0xff, 0x45, 0x3a),
+            warning: Color32::from_rgb(0xff, 0x9f, 0x0a),
+            overlay: Color32::from_rgb(0x2c, 0x2c, 0x2e),
             shadow: Color32::from_black_alpha(140),
         }
     }
@@ -55,23 +60,46 @@ impl Palette {
     pub fn light() -> Self {
         Self {
             dark: false,
-            window: Color32::from_rgb(0xf8, 0xf9, 0xfb),
+            window: Color32::from_rgb(0xf5, 0xf5, 0xf7),
             panel: Color32::from_rgb(0xff, 0xff, 0xff),
-            surface: Color32::from_rgb(0xee, 0xf0, 0xf3),
-            surface_hover: Color32::from_rgb(0xe3, 0xe6, 0xeb),
-            surface_active: Color32::from_rgb(0xd7, 0xdb, 0xe1),
-            outline: Color32::from_rgb(0xdd, 0xe1, 0xe6),
-            text: Color32::from_rgb(0x14, 0x17, 0x1a),
-            secondary: Color32::from_rgb(0x53, 0x5b, 0x66),
-            dim: Color32::from_rgb(0x8b, 0x93, 0x9e),
+            surface: Color32::from_rgb(0xec, 0xec, 0xee),
+            surface_hover: Color32::from_rgb(0xe1, 0xe1, 0xe4),
+            surface_active: Color32::from_rgb(0xd4, 0xd4, 0xd8),
+            outline: Color32::from_rgb(0xd8, 0xd8, 0xdc),
+            text: Color32::from_rgb(0x1d, 0x1d, 0x1f),
+            secondary: Color32::from_rgb(0x56, 0x56, 0x5a),
+            dim: Color32::from_rgb(0x8e, 0x8e, 0x93),
             accent: Color32::from_rgb(0x15, 0xa6, 0x4a),
             accent_hover: Color32::from_rgb(0x12, 0x8f, 0x40),
             on_accent: Color32::WHITE,
-            danger: Color32::from_rgb(0xd6, 0x3b, 0x4c),
-            warning: Color32::from_rgb(0xb8, 0x7a, 0x14),
+            danger: Color32::from_rgb(0xff, 0x3b, 0x30),
+            warning: Color32::from_rgb(0xff, 0x95, 0x00),
             overlay: Color32::from_rgb(0xff, 0xff, 0xff),
             shadow: Color32::from_black_alpha(50),
         }
+    }
+
+    /// The same palette tinted with an accent chosen outside the app, such as
+    /// the one macOS carries from System Settings. The hover shade and the
+    /// colour that sits on top are derived, so any accent stays legible.
+    pub fn with_accent(mut self, rgb: [u8; 3]) -> Self {
+        let [r, g, b] = rgb;
+        self.accent = Color32::from_rgb(r, g, b);
+        // Dark chrome lifts the accent on hover, light chrome deepens it, so
+        // the change reads as pressure in both.
+        self.accent_hover = if self.dark {
+            mix(self.accent, Color32::WHITE, 0.16)
+        } else {
+            mix(self.accent, Color32::BLACK, 0.16)
+        };
+        // Anything light enough to wash out white text takes near-black
+        // instead; the threshold reproduces the hand-picked pairs above.
+        self.on_accent = if luminance(self.accent) > 0.45 {
+            Color32::from_rgb(0x0a, 0x0a, 0x0c)
+        } else {
+            Color32::WHITE
+        };
+        self
     }
 
     /// A colour derived from album art, softened so it can sit behind text.
@@ -93,6 +121,29 @@ impl Palette {
         };
         Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
     }
+}
+
+/// A linear blend of two colours, `amount` of the way from `from` to `to`.
+fn mix(from: Color32, to: Color32, amount: f32) -> Color32 {
+    let blend = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * amount).round() as u8;
+    Color32::from_rgb(
+        blend(from.r(), to.r()),
+        blend(from.g(), to.g()),
+        blend(from.b(), to.b()),
+    )
+}
+
+/// Relative luminance, the WCAG way, for deciding what to write on a colour.
+fn luminance(color: Color32) -> f32 {
+    let channel = |value: u8| {
+        let value = value as f32 / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
 }
 
 pub const RADIUS: u8 = 8;
@@ -745,4 +796,71 @@ pub fn section_title(ui: &mut egui::Ui, palette: &Palette, label: &str) -> Respo
 
 pub fn subtle(ui: &mut egui::Ui, palette: &Palette, label: &str) -> Response {
     text(ui, label, regular(13.0), palette.secondary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// White on a light accent is the classic unreadable pairing; the
+    /// threshold has to send yellow the other way.
+    #[test]
+    fn text_on_the_accent_stays_legible() {
+        let yellow = Palette::dark().with_accent([0xff, 0xcc, 0x00]);
+        assert_eq!(yellow.on_accent, Color32::from_rgb(0x0a, 0x0a, 0x0c));
+
+        let blue = Palette::dark().with_accent([0x00, 0x7a, 0xff]);
+        assert_eq!(blue.on_accent, Color32::WHITE);
+
+        let graphite = Palette::light().with_accent([0x8c, 0x8c, 0x8c]);
+        assert_eq!(graphite.on_accent, Color32::WHITE);
+    }
+
+    /// The derived pairs agree with the ones that were chosen by hand for the
+    /// built-in accent, in both palettes.
+    #[test]
+    fn the_derivation_agrees_with_the_built_in_accent() {
+        let built_in = Palette::dark();
+        let derived = Palette::dark().with_accent([0x1e, 0xd7, 0x60]);
+        assert_eq!(derived.accent, built_in.accent);
+        assert_eq!(derived.on_accent.r() < 0x20, built_in.on_accent.r() < 0x20);
+
+        let light = Palette::light().with_accent([0x15, 0xa6, 0x4a]);
+        assert_eq!(light.on_accent, Palette::light().on_accent);
+    }
+
+    /// Hover lifts the accent on dark chrome and deepens it on light, so the
+    /// same gesture reads as pressure either way.
+    #[test]
+    fn hover_moves_the_accent_the_right_way() {
+        let accent = [0x00, 0x7a, 0xff];
+        let dark = Palette::dark().with_accent(accent);
+        let light = Palette::light().with_accent(accent);
+        assert!(luminance(dark.accent_hover) > luminance(dark.accent));
+        assert!(luminance(light.accent_hover) < luminance(light.accent));
+    }
+
+    /// An accent at either extreme still produces a hover shade, rather than
+    /// saturating into the accent itself.
+    #[test]
+    fn the_extremes_still_move() {
+        let black = Palette::dark().with_accent([0x00, 0x00, 0x00]);
+        assert_ne!(black.accent_hover, black.accent);
+        let white = Palette::light().with_accent([0xff, 0xff, 0xff]);
+        assert_ne!(white.accent_hover, white.accent);
+        assert_eq!(white.on_accent, Color32::from_rgb(0x0a, 0x0a, 0x0c));
+    }
+
+    /// Everything else in the palette is left exactly as it was.
+    #[test]
+    fn only_the_accent_changes() {
+        let before = Palette::dark();
+        let after = before.with_accent([0xff, 0x2d, 0x55]);
+        assert_eq!(after.window, before.window);
+        assert_eq!(after.panel, before.panel);
+        assert_eq!(after.text, before.text);
+        assert_eq!(after.surface_hover, before.surface_hover);
+        assert_eq!(after.dark, before.dark);
+        assert_ne!(after.accent, before.accent);
+    }
 }

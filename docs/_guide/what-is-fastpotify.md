@@ -39,7 +39,8 @@ nothing new to learn.
   see it like any other player. Every common action has a keyboard shortcut.
 - **Looks the part.** Pages and the player bar take a tint from the album
   art of whatever you are looking at or listening to; light and dark themes,
-  or follow the system.
+  or follow the system. On macOS it follows the system appearance by default
+  and takes its accent from the colour chosen in System Settings.
 
 ## What it does not do yet
 

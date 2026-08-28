@@ -45,6 +45,8 @@ const PLAYBACK_HOLD: Duration = Duration::from_secs(6);
 /// waiting for the ordinary poll.
 const REMOTE_RECHECK: Duration = Duration::from_millis(1200);
 const CONTAINS_BATCH: usize = 50;
+/// How often the system's accent colour is re-read while the app runs.
+const ACCENT_POLL: Duration = Duration::from_secs(1);
 
 pub struct RemoteSnapshot {
     pub state: PlaybackState,
@@ -135,6 +137,11 @@ pub struct App {
     pub offline: bool,
     pub palette: Palette,
     applied_dark: Option<bool>,
+    /// The accent macOS carries from System Settings, and the one the current
+    /// palette was built from, so a change to it is noticed.
+    system_accent: Option<[u8; 3]>,
+    applied_accent: Option<[u8; 3]>,
+    last_accent_check: Instant,
 
     pub auth: AuthStatus,
     pub user: Option<User>,
@@ -321,6 +328,9 @@ impl App {
             offline: false,
             palette: Palette::dark(),
             applied_dark: None,
+            system_accent: crate::system_accent::accent(),
+            applied_accent: None,
+            last_accent_check: Instant::now(),
             auth: AuthStatus::Starting,
             user: None,
             local_device_id: None,
@@ -1034,14 +1044,27 @@ impl App {
 
     fn apply_theme(&mut self, ctx: &egui::Context) {
         let dark = ctx.theme() == egui::Theme::Dark;
-        if self.applied_dark != Some(dark) {
-            self.palette = if dark {
+        // The accent belongs to System Settings, not to the app, and can be
+        // changed while it runs. AppKit answers in microseconds, but asking
+        // every frame is still waste; once a second is soon enough to look
+        // immediate.
+        if self.last_accent_check.elapsed() >= ACCENT_POLL {
+            self.last_accent_check = Instant::now();
+            self.system_accent = crate::system_accent::accent();
+        }
+        if self.applied_dark != Some(dark) || self.applied_accent != self.system_accent {
+            let base = if dark {
                 Palette::dark()
             } else {
                 Palette::light()
             };
+            self.palette = match self.system_accent {
+                Some(rgb) => base.with_accent(rgb),
+                None => base,
+            };
             theme::apply(ctx, &self.palette);
             self.applied_dark = Some(dark);
+            self.applied_accent = self.system_accent;
             self.accents.clear();
             self.accent_pending.clear();
         }
