@@ -37,10 +37,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .default_size(app.settings.sidebar_width)
         .size_range(210.0..=440.0)
         .show_separator_line(false)
+        // The window's own close, minimise and zoom buttons float over the
+        // top of this panel wherever the content reaches under the title bar,
+        // so the list starts below them.
         .frame(Frame::new().fill(palette.panel).inner_margin(Margin {
             left: 12,
             right: 8,
-            top: 12,
+            top: (12.0 + app.traffic_lights).clamp(0.0, 96.0) as i8,
             bottom: 8,
         }));
     let response = panel.show(ui, |ui| {

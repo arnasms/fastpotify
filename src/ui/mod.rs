@@ -147,13 +147,15 @@ fn central(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// `base` tinted towards `tint`, keeping however much of `base` shows
+/// through: a translucent window stays translucent once the album's colour is
+/// mixed into it.
 pub fn blend(base: Color32, tint: Color32, amount: f32) -> Color32 {
-    let a = egui::Rgba::from(base);
-    let b = egui::Rgba::from(tint);
-    let mixed = a * (1.0 - amount) + b * amount;
-    let mut color = Color32::from(mixed);
-    color[3] = 255;
-    color
+    let alpha = base.a();
+    let a = egui::Rgba::from(base.to_opaque());
+    let b = egui::Rgba::from(tint.to_opaque());
+    let mixed = Color32::from(a * (1.0 - amount) + b * amount);
+    Color32::from_rgba_unmultiplied(mixed.r(), mixed.g(), mixed.b(), alpha)
 }
 
 fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
@@ -207,4 +209,32 @@ fn toasts(app: &mut App, ctx: &egui::Context, bottom_offset: f32) {
                     });
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Palette;
+
+    /// The album's colour is mixed into the window without sealing it: a
+    /// translucent palette stays translucent once a cover has tinted it.
+    #[test]
+    fn tinting_keeps_the_window_open() {
+        let glass = Palette::dark().translucent();
+        let tint = Color32::from_rgb(0x30, 0x80, 0xd0);
+        let tinted = blend(glass.window, tint, 0.45);
+        assert_eq!(tinted.a(), glass.window.a());
+        assert!(tinted.a() < 255);
+
+        let solid = Palette::dark();
+        assert_eq!(blend(solid.window, tint, 0.45).a(), 255);
+    }
+
+    /// No tint at all leaves the colour where it was.
+    #[test]
+    fn no_tint_changes_nothing() {
+        let base = Palette::dark().panel;
+        let mixed = blend(base, Color32::from_rgb(0xff, 0x00, 0x00), 0.0);
+        assert_eq!(mixed.to_srgba_unmultiplied(), base.to_srgba_unmultiplied());
+    }
 }

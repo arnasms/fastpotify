@@ -38,22 +38,22 @@ impl Palette {
     pub fn dark() -> Self {
         Self {
             dark: true,
-            window: Color32::from_rgb(0x1c, 0x1c, 0x1e),
-            panel: Color32::from_rgb(0x23, 0x23, 0x26),
-            surface: Color32::from_rgb(0x2c, 0x2c, 0x2e),
-            surface_hover: Color32::from_rgb(0x3a, 0x3a, 0x3c),
-            surface_active: Color32::from_rgb(0x48, 0x48, 0x4a),
-            outline: Color32::from_rgb(0x38, 0x38, 0x3a),
-            text: Color32::from_rgb(0xf5, 0xf5, 0xf7),
-            secondary: Color32::from_rgb(0xae, 0xae, 0xb2),
-            dim: Color32::from_rgb(0x6c, 0x6c, 0x70),
+            window: Color32::BLACK,
+            panel: Color32::from_rgb(0x0d, 0x0d, 0x0d),
+            surface: Color32::from_rgb(0x17, 0x17, 0x17),
+            surface_hover: Color32::from_rgb(0x23, 0x23, 0x23),
+            surface_active: Color32::from_rgb(0x2f, 0x2f, 0x2f),
+            outline: Color32::from_rgb(0x26, 0x26, 0x26),
+            text: Color32::from_rgb(0xf5, 0xf5, 0xf5),
+            secondary: Color32::from_rgb(0xa6, 0xa6, 0xa6),
+            dim: Color32::from_rgb(0x6e, 0x6e, 0x6e),
             accent: Color32::from_rgb(0x1e, 0xd7, 0x60),
             accent_hover: Color32::from_rgb(0x3c, 0xe8, 0x7a),
             on_accent: Color32::from_rgb(0x0a, 0x14, 0x0e),
             danger: Color32::from_rgb(0xff, 0x45, 0x3a),
             warning: Color32::from_rgb(0xff, 0x9f, 0x0a),
-            overlay: Color32::from_rgb(0x2c, 0x2c, 0x2e),
-            shadow: Color32::from_black_alpha(140),
+            overlay: Color32::from_rgb(0x1a, 0x1a, 0x1a),
+            shadow: Color32::from_black_alpha(170),
         }
     }
 
@@ -102,6 +102,20 @@ impl Palette {
         self
     }
 
+    /// The same palette with the window and the chrome behind it let through,
+    /// for a window the desktop shows through --- the way a macOS window
+    /// stands over what is behind it rather than blanking it out. The sidebar
+    /// is the thinner of the two, as it is in the platform's own apps.
+    ///
+    /// Only the two large fills move. Cards, rows, menus, and everything
+    /// carrying text stay solid, so nothing that has to be read competes with
+    /// whatever is behind the window.
+    pub fn translucent(mut self) -> Self {
+        self.window = with_alpha(self.window, 0xe8);
+        self.panel = with_alpha(self.panel, 0xd4);
+        self
+    }
+
     /// A colour derived from album art, softened so it can sit behind text.
     pub fn tint_from_art(&self, rgb: [u8; 3]) -> Color32 {
         let [r, g, b] = rgb.map(|c| c as f32 / 255.0);
@@ -121,6 +135,12 @@ impl Palette {
         };
         Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
     }
+}
+
+/// The same colour, seen through `alpha`.
+fn with_alpha(color: Color32, alpha: u8) -> Color32 {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    Color32::from_rgba_unmultiplied(r, g, b, alpha)
 }
 
 /// A linear blend of two colours, `amount` of the way from `from` to `to`.
@@ -862,5 +882,61 @@ mod tests {
         assert_eq!(after.surface_hover, before.surface_hover);
         assert_eq!(after.dark, before.dark);
         assert_ne!(after.accent, before.accent);
+    }
+
+    /// The two big fills let the desktop through; everything carrying text
+    /// stays solid, so nothing that has to be read competes with what is
+    /// behind the window.
+    #[test]
+    fn only_the_large_fills_are_let_through() {
+        let solid = Palette::dark();
+        let glass = Palette::dark().translucent();
+        assert!(glass.window.a() < 255);
+        assert!(glass.panel.a() < 255);
+        // The sidebar is the thinner of the two, as in the platform's apps.
+        assert!(glass.panel.a() < glass.window.a());
+        for (before, after) in [
+            (solid.surface, glass.surface),
+            (solid.surface_hover, glass.surface_hover),
+            (solid.overlay, glass.overlay),
+            (solid.text, glass.text),
+            (solid.accent, glass.accent),
+        ] {
+            assert_eq!(before, after);
+            assert_eq!(after.a(), 255);
+        }
+    }
+
+    /// Letting the window through changes nothing but its alpha.
+    #[test]
+    fn translucency_keeps_the_colour() {
+        let glass = Palette::dark().translucent();
+        assert_eq!(glass.window.to_srgba_unmultiplied()[..3], [0, 0, 0]);
+        assert_eq!(
+            glass.panel.to_srgba_unmultiplied()[..3],
+            Palette::dark().panel.to_srgba_unmultiplied()[..3]
+        );
+    }
+
+    /// The dark palette is black, not a tinted near-black: every grey it is
+    /// built from is exactly neutral.
+    #[test]
+    fn the_dark_palette_is_neutral() {
+        let dark = Palette::dark();
+        assert_eq!(dark.window, Color32::BLACK);
+        for grey in [
+            dark.panel,
+            dark.surface,
+            dark.surface_hover,
+            dark.surface_active,
+            dark.outline,
+            dark.text,
+            dark.secondary,
+            dark.dim,
+            dark.overlay,
+        ] {
+            let [r, g, b, _] = grey.to_srgba_unmultiplied();
+            assert_eq!((r, g), (g, b), "{grey:?} is not a neutral grey");
+        }
     }
 }

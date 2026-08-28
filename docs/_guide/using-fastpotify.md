@@ -138,5 +138,5 @@ On macOS, `Cmd` replaces `Ctrl`.
 Everything lives in Settings (Ctrl+,): the Connect device name, audio
 quality up to 320 kbps, volume normalisation, autoplay, gapless playback,
 the audio backend on Linux, the audio cache size, themes, album-art
-tinting, and the close-to-tray behaviour. Playback settings apply with one
+tinting, window translucency on macOS, and the close-to-tray behaviour. Playback settings apply with one
 button that restarts the local player; nothing else needs a restart.

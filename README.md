@@ -47,7 +47,13 @@ as one ordinary desktop application rather than a shell plugin.
   of what you are looking at or listening to. Turn it off in Settings.
 - **Light and dark**, or follow the system. On macOS that is the default, and
   the interface is tinted with the accent colour chosen in System Settings —
-  change it there and the running app picks it up, no restart.
+  change it there and the running app picks it up, no restart. The dark
+  palette is black, and neutral: no colour of its own to argue with the
+  cover art.
+- **A macOS window, not a program in a box.** The content reaches under the
+  title bar, so the close, minimise and zoom buttons float over the sidebar
+  and the window is one surface. It is translucent, letting the desktop
+  through the window and its sidebar; turn that off in Settings.
 - **Keyboard-first.** Every common action has a shortcut (`Ctrl+/` lists
   them).
 - **Keeps playing when you close the window.** The window closes for real,

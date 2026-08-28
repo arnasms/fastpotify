@@ -442,6 +442,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 }
             },
         );
+        if cfg!(target_os = "macos") {
+            widgets::setting_row(
+                ui,
+                &palette,
+                "Translucent window",
+                "Let the desktop through the window and its sidebar. Applies \
+                 to the next window this app opens.",
+                |ui| {
+                    if widgets::switch(ui, &palette, &mut app.settings.translucent).changed() {
+                        changed = true;
+                    }
+                },
+            );
+        }
     });
 
     section(ui, &palette, "Storage", |ui| {

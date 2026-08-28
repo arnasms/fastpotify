@@ -1539,6 +1539,7 @@ dependencies = [
  "pbkdf2",
  "percent-encoding",
  "rand 0.9.5",
+ "raw-window-handle",
  "reqwest",
  "rodio",
  "serde",

@@ -47,6 +47,7 @@ One readable JSON file, written atomically. The interesting fields:
 | `audio_cache_mb` | `1024` | On-disk audio cache budget |
 | `theme` | `system` on macOS, `dark` elsewhere | `dark`, `light`, or `system` |
 | `accent_from_art` | `true` | Tint pages with album art |
+| `translucent` | `true` on macOS | Let the desktop through the window; applies to the next window |
 | `keep_playing_in_background` | `true` | Close to tray |
 | `check_for_updates` | `true` | Ask GitHub once a day for a newer release |
 | `web_client_id` | none | Your own Spotify app id, if you set one |

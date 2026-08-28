@@ -269,10 +269,20 @@ fn main() -> eframe::Result<()> {
         let creator_waker = waker.clone();
         #[cfg(feature = "demo")]
         let creator_shot = shot.clone();
+        // Read afresh on every window, so turning translucency off in
+        // Settings takes hold the next time one opens. Only macOS asks for a
+        // transparent window; elsewhere the setting cannot make one, so it
+        // must not make the palette stop painting either.
+        let translucent = cfg!(target_os = "macos")
+            && slot
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .as_ref()
+                .is_some_and(|app| app.settings.translucent);
         #[cfg(feature = "demo")]
-        let options = native_options(shot.is_some());
+        let options = native_options(shot.is_some(), translucent);
         #[cfg(not(feature = "demo"))]
-        let options = native_options(false);
+        let options = native_options(false, translucent);
         eframe::run_native(
             "Fastpotify",
             options,
@@ -292,8 +302,10 @@ fn main() -> eframe::Result<()> {
                     let ctx = cc.egui_ctx.clone();
                     fastpotify::mac_menu::set_waker(move || ctx.request_repaint());
                 }
+                app.window_built(translucent, traffic_lights(cc));
                 app.attach(&cc.egui_ctx);
                 Ok(Box::new(Shell {
+                    translucent,
                     app: Some(app),
                     slot: std::sync::Arc::clone(&creator_slot),
                     #[cfg(feature = "demo")]
@@ -391,22 +403,38 @@ fn log_panics(path: std::path::PathBuf) {
     }));
 }
 
-fn native_options(fullscreen: bool) -> eframe::NativeOptions {
+fn native_options(fullscreen: bool, translucent: bool) -> eframe::NativeOptions {
+    // macOS puts the content under the title bar and leaves the close,
+    // minimise and zoom buttons floating over it, so the window is one
+    // surface rather than a strip of chrome above a program. The bar is made
+    // transparent rather than taken away, so the strip it occupied still
+    // drags the window. The sidebar leaves room for the buttons; see
+    // `App::traffic_lights`.
+    let viewport = egui::ViewportBuilder::default()
+        .with_title("Fastpotify")
+        .with_app_id("fastpotify")
+        .with_inner_size([1240.0, 800.0])
+        .with_min_inner_size([760.0, 520.0])
+        .with_fullscreen(fullscreen)
+        // macOS takes the dock icon from the bundle's .icns, which is the
+        // 1024px drawing with the platform's rounding. Setting a window
+        // icon there replaces it with this flat 128px square.
+        .with_icon(if cfg!(target_os = "macos") {
+            egui::IconData::default()
+        } else {
+            app_icon()
+        });
+    let viewport = if cfg!(target_os = "macos") {
+        viewport
+            .with_fullsize_content_view(true)
+            .with_titlebar_shown(false)
+            .with_title_shown(false)
+            .with_transparent(translucent)
+    } else {
+        viewport
+    };
     eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Fastpotify")
-            .with_app_id("fastpotify")
-            .with_inner_size([1240.0, 800.0])
-            .with_min_inner_size([760.0, 520.0])
-            .with_fullscreen(fullscreen)
-            // macOS takes the dock icon from the bundle's .icns, which is the
-            // 1024px drawing with the platform's rounding. Setting a window
-            // icon there replaces it with this flat 128px square.
-            .with_icon(if cfg!(target_os = "macos") {
-                egui::IconData::default()
-            } else {
-                app_icon()
-            }),
+        viewport,
         // A Wayland compositor stops sending frame callbacks to a hidden
         // window; waiting for vsync there would block the event loop.
         // Repaints are event-driven, so nothing spins.
@@ -422,6 +450,9 @@ fn native_options(fullscreen: bool) -> eframe::NativeOptions {
 /// and, when the window goes away, hands the state back for the next window.
 struct Shell {
     app: Option<app::App>,
+    /// The window was created transparent, so nothing the app leaves
+    /// unpainted may be filled in behind it.
+    translucent: bool,
     slot: std::sync::Arc<std::sync::Mutex<Option<app::App>>>,
     /// A pending `--demo-shot` capture, if this is a screenshot run.
     #[cfg(feature = "demo")]
@@ -558,6 +589,17 @@ impl eframe::App for Shell {
         }
     }
 
+    /// What the frame is wiped to before anything is drawn. Transparent for a
+    /// window meant to be seen through: everything the palette leaves
+    /// unpainted is then the desktop, not a colour of ours.
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        if self.translucent {
+            egui::Color32::TRANSPARENT.to_normalized_gamma_f32()
+        } else {
+            visuals.panel_fill.to_normalized_gamma_f32()
+        }
+    }
+
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if let Some(app) = self.app.as_mut() {
             app.save_state();
@@ -569,6 +611,29 @@ impl Drop for Shell {
     fn drop(&mut self) {
         *self.slot.lock().unwrap_or_else(|p| p.into_inner()) = self.app.take();
     }
+}
+
+/// How much room the window's close, minimise and zoom buttons need at the
+/// top of the content, now that the content reaches under the title bar.
+/// Zero anywhere the window keeps a title bar of its own.
+#[cfg(target_os = "macos")]
+fn traffic_lights(cc: &eframe::CreationContext<'_>) -> f32 {
+    use raw_window_handle::HasWindowHandle as _;
+
+    let Ok(handle) = cc.window_handle() else {
+        return 0.0;
+    };
+    let Some(metrics) = eframe::WindowChromeMetrics::from_window_handle(&handle.as_raw()) else {
+        return 0.0;
+    };
+    // The metrics come back in the window's own scale; the interface is laid
+    // out in egui points.
+    metrics.traffic_lights_size.y / cc.egui_ctx.zoom_factor()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn traffic_lights(_cc: &eframe::CreationContext<'_>) -> f32 {
+    0.0
 }
 
 /// The window icon, from the shared runtime drawing.
