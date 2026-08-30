@@ -39,7 +39,10 @@ nothing new to learn.
   see it like any other player. Every common action has a keyboard shortcut.
 - **Looks the part.** Pages and the player bar take a tint from the album
   art of whatever you are looking at or listening to; light and dark themes,
-  or follow the system.
+  or follow the system. The dark palette is black and neutral. On macOS it
+  follows the system appearance by default, takes its accent from the colour
+  chosen in System Settings, and puts the content under the title bar so the
+  window is one translucent surface rather than a program in a box.
 
 ## What it does not do yet
 

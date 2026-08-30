@@ -33,8 +33,10 @@ as one ordinary desktop application rather than a shell plugin.
   full pages.
 - **Search** across songs, artists, albums, playlists, podcasts, and episodes,
   with a top result and per-type views.
-- **Home** with Made for you, Recently played, your top artists and songs, and
-  recommendations.
+- **Home** built around what you reach for: pinned playlists first, then
+  **Jump back in** with the playlists, albums, artists, and podcasts you were
+  last inside, then your top artists, Made for you, Recently played, your top
+  songs, and recommendations.
 - **Artist pages** with popular songs, a filterable discography, and related
   artists. **Album**, **playlist**, and **podcast** pages with everything
   playable from any row.
@@ -43,7 +45,15 @@ as one ordinary desktop application rather than a shell plugin.
 - **Queue** as a side panel or a page; add anything to it from a row menu.
 - **Album-art colour.** Pages and the player bar take a tint from the cover
   of what you are looking at or listening to. Turn it off in Settings.
-- **Light and dark**, or follow the system.
+- **Light and dark**, or follow the system. On macOS that is the default, and
+  the interface is tinted with the accent colour chosen in System Settings —
+  change it there and the running app picks it up, no restart. The dark
+  palette is black, and neutral: no colour of its own to argue with the
+  cover art.
+- **A macOS window, not a program in a box.** The content reaches under the
+  title bar, so the close, minimise and zoom buttons float over the sidebar
+  and the window is one surface. It is translucent, letting the desktop
+  through the window and its sidebar; turn that off in Settings.
 - **Keyboard-first.** Every common action has a shortcut (`Ctrl+/` lists
   them).
 - **Keeps playing when you close the window.** The window closes for real,

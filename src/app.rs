@@ -45,6 +45,8 @@ const PLAYBACK_HOLD: Duration = Duration::from_secs(6);
 /// waiting for the ordinary poll.
 const REMOTE_RECHECK: Duration = Duration::from_millis(1200);
 const CONTAINS_BATCH: usize = 50;
+/// How often the system's accent colour is re-read while the app runs.
+const ACCENT_POLL: Duration = Duration::from_secs(1);
 
 pub struct RemoteSnapshot {
     pub state: PlaybackState,
@@ -135,6 +137,19 @@ pub struct App {
     pub offline: bool,
     pub palette: Palette,
     applied_dark: Option<bool>,
+    /// The accent macOS carries from System Settings, and the one the current
+    /// palette was built from, so a change to it is noticed.
+    system_accent: Option<[u8; 3]>,
+    applied_accent: Option<[u8; 3]>,
+    last_accent_check: Instant,
+    applied_translucent: Option<bool>,
+    /// The window this app is drawing into was created transparent, so the
+    /// palette may leave parts of it unpainted.
+    window_is_transparent: bool,
+    /// Room the window's own close/minimise/zoom buttons need at the top of
+    /// the sidebar, once the content reaches under the title bar. Zero
+    /// wherever the window still has a title bar of its own.
+    pub traffic_lights: f32,
 
     pub auth: AuthStatus,
     pub user: Option<User>,
@@ -321,6 +336,12 @@ impl App {
             offline: false,
             palette: Palette::dark(),
             applied_dark: None,
+            system_accent: crate::system_accent::accent(),
+            applied_accent: None,
+            last_accent_check: Instant::now(),
+            applied_translucent: None,
+            window_is_transparent: false,
+            traffic_lights: 0.0,
             auth: AuthStatus::Starting,
             user: None,
             local_device_id: None,
@@ -407,6 +428,18 @@ impl App {
     pub fn set_remote_control(&mut self, guard: &crate::single_instance::Guard) {
         self.control_commands = Some(guard.commands());
         self.control_now_playing = Some(guard.now_playing_slot());
+    }
+
+    /// What the window that was just built actually gave us: whether it is
+    /// transparent, and how much room its close/minimise/zoom buttons need
+    /// when the content reaches under the title bar. Called before
+    /// [`Self::attach`], once per window.
+    pub fn window_built(&mut self, transparent: bool, traffic_lights: f32) {
+        self.window_is_transparent = transparent;
+        self.traffic_lights = traffic_lights;
+        // The palette depends on both, and this may be a different window
+        // from the one it was last built for.
+        self.applied_translucent = None;
     }
 
     /// Per-window setup: fonts, icons, loaders, theme. Called every time a
@@ -1034,14 +1067,39 @@ impl App {
 
     fn apply_theme(&mut self, ctx: &egui::Context) {
         let dark = ctx.theme() == egui::Theme::Dark;
-        if self.applied_dark != Some(dark) {
-            self.palette = if dark {
+        // The accent belongs to System Settings, not to the app, and can be
+        // changed while it runs. AppKit answers in microseconds, but asking
+        // every frame is still waste; once a second is soon enough to look
+        // immediate.
+        if self.last_accent_check.elapsed() >= ACCENT_POLL {
+            self.last_accent_check = Instant::now();
+            self.system_accent = crate::system_accent::accent();
+        }
+        // Whether the window itself is transparent is settled when it is
+        // created; the palette only stops painting over it.
+        let translucent = self.settings.translucent && self.window_is_transparent;
+        if self.applied_dark != Some(dark)
+            || self.applied_accent != self.system_accent
+            || self.applied_translucent != Some(translucent)
+        {
+            let base = if dark {
                 Palette::dark()
             } else {
                 Palette::light()
             };
+            let base = match self.system_accent {
+                Some(rgb) => base.with_accent(rgb),
+                None => base,
+            };
+            self.palette = if translucent {
+                base.translucent()
+            } else {
+                base
+            };
             theme::apply(ctx, &self.palette);
             self.applied_dark = Some(dark);
+            self.applied_accent = self.system_accent;
+            self.applied_translucent = Some(translucent);
             self.accents.clear();
             self.accent_pending.clear();
         }

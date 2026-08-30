@@ -17,7 +17,14 @@ artist to open the artist, the heart to save it.
 
 ## Home
 
-Home previews your most-played songs. Select **Your top songs** or **Show
+Home opens with the shortcuts you use: Liked Songs, then the playlists you
+pinned, then the ones you played most recently.
+
+**Jump back in** follows, with the playlists, albums, artists, and podcasts
+you were last inside — anything pinned is left out, since it is already at
+the top of the page. Then your top artists, and Spotify's own shelves.
+
+Home also previews your most-played songs. Select **Your top songs** or **Show
 more top songs** to open the complete ranked list.
 
 Track tables sort by their column headings: click **Title**, **Album**,
@@ -131,5 +138,5 @@ On macOS, `Cmd` replaces `Ctrl`.
 Everything lives in Settings (Ctrl+,): the Connect device name, audio
 quality up to 320 kbps, volume normalisation, autoplay, gapless playback,
 the audio backend on Linux, the audio cache size, themes, album-art
-tinting, and the close-to-tray behaviour. Playback settings apply with one
+tinting, window translucency on macOS, and the close-to-tray behaviour. Playback settings apply with one
 button that restarts the local player; nothing else needs a restart.

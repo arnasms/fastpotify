@@ -43,6 +43,9 @@ pub struct Settings {
     pub theme: ThemeChoice,
     /// Tint the interface with the colour of the playing album's art.
     pub accent_from_art: bool,
+    /// Let the desktop through the window and its sidebar. Applies to the
+    /// next window the app opens.
+    pub translucent: bool,
     /// Last local volume, 0..=65535.
     pub volume: u16,
     pub sidebar_width: f32,
@@ -74,8 +77,18 @@ impl Default for Settings {
             audio_device: None,
             audio_cache: true,
             audio_cache_mb: 1024,
-            theme: ThemeChoice::Dark,
+            // macOS carries one appearance for every application; following
+            // it is what a native app does. Elsewhere the dark chrome is the
+            // one people come here for.
+            theme: if cfg!(target_os = "macos") {
+                ThemeChoice::System
+            } else {
+                ThemeChoice::Dark
+            },
             accent_from_art: true,
+            // A macOS window stands over what is behind it. Other desktops
+            // vary too much in what a transparent window even means.
+            translucent: cfg!(target_os = "macos"),
             volume: (u16::MAX as u32 * 70 / 100) as u16,
             sidebar_width: 250.0,
             search_history: Vec::new(),
